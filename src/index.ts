@@ -55,6 +55,7 @@ export {
   D,
   SOURCE,
   ALICE,
+  aliceAt,
   bobAt,
   foldArrival,
   type Side,

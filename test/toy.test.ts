@@ -317,6 +317,22 @@ test ( 'signalling is caught in either direction', () => {
   assert.equal ( sealed.signals, false, `alias drifts ${sealed.drift.toFixed ( 4 )} and ${sealed.aliceDrift.toFixed ( 4 )}` );
 } );
 
+test ( 'Bob first is Alice first seen from the other side', () => {
+  for ( const delay of [1, 5, 11] ) {
+    for ( const id of ['alias', 'onebit', 'pr'] as const ) {
+      const later = play ( id, { pairs: 500, seed: 96, delay } );
+      const sooner = play ( id, { pairs: 500, seed: 96, delay: -delay } );
+      assert.equal ( sooner.foldBitsPerPair, later.foldBitsPerPair, `${id} at ${-delay}` );
+    }
+  }
+  const strict = { pairs: 500, seed: 97, foldSpeed: 1, lateRead: 'refuse' } as const;
+  assert.equal ( bell ( 'pr', { ...strict, delay: -( 2 * D + 1 ) } ).win, 1, 'timelike with Bob first' );
+  assert.equal ( bell ( 'pr', { ...strict, delay: -( 2 * D - 1 ) } ).blocked, true, 'spacelike with Bob first' );
+  near ( play ( decohering ( 1 ), { pairs: 40_000, seed: 98, delay: -10 } ).winRate, dephasedWinRate ( 1 ), 0.012, 'the environment meets both particles in flight' );
+  const tl = timeline ( runPair ( new Host ( { seed: 99 } ), 'alias', 0, 0, { trace: true, delay: -3 } ) );
+  assert.deepEqual ( [tl.bob, tl.alice], [D, D + 3] );
+} );
+
 test ( 'out-of-range inputs are clamped or refused', () => {
   assert.equal ( prBox ( 3 ).bias, 1 );
   assert.equal ( prBox ( -3 ).bias, -1 );
@@ -324,6 +340,11 @@ test ( 'out-of-range inputs are clamped or refused', () => {
   assert.equal ( icReach ( -0.75, 3 ), icReach ( 0.75, 3 ) );
   assert.equal ( icReach ( -0.5, 40 ), icReach ( 0.5, 40 ) );
   assert.throws ( () => correlationCurve ( 'alias', { stepDeg: 0 } ), RangeError );
+  for ( const make of [prBox, lopsided, decohering] ) assert.throws ( () => make ( NaN ), RangeError );
+  for ( const efficiency of [NaN, -0.1, 1.1] ) assert.throws ( () => play ( 'alias', { pairs: 1, efficiency } ), RangeError );
+  for ( const early of [{ aliceTick: 4 }, { bobTick: 4 }, { stationTick: 4 }, { stationTick: NaN }] ) {
+    assert.throws ( () => swap ( { rounds: 1, ...early } ), RangeError );
+  }
 } );
 
 test ( 'the command line refuses a seed the generator would cut short', () => {
@@ -358,6 +379,10 @@ test ( 'rotating both settings together leaves the win rates alone', () => {
 test ( 'fold arrival and state-vector size', () => {
   assert.equal ( foldArrival ( Infinity ), 0 );
   assert.equal ( foldArrival ( 2 ), D );
+  assert.equal ( foldArrival ( 0.5 ), 2 * D, 'light carries the write before a slower fold would' );
+  const sweep = latencySweep ( 'alias', { foldSpeed: 0.5, pairs: 6000, seed: 100, maxDelay: 2 * D } );
+  near ( sweep[2 * D - 1].win, 0.5, 0.025, 'before light arrives' );
+  near ( sweep[2 * D].win, QUANTUM, 0.02, 'as light arrives' );
   near ( stateVectorLog10Bytes ( 10 ), Math.log10 ( 16 * 1024 ), 1e-12, '10 qubits' );
 } );
 

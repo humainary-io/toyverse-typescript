@@ -53,9 +53,9 @@ export const SWAP_SOURCE_RIGHT: Event = at ( 0, D / 2 );
 export const SWAP_ARRIVAL = D / 2;
 
 export interface SwapOptions {
-  /** Tick of the station's Bell-state measurement. Default: on arrival. */
+  /** Tick of the station's Bell-state measurement, no sooner than SWAP_ARRIVAL. Default: on arrival. */
   readonly stationTick?: number;
-  /** Ticks of Alice's and Bob's measurements. Default: one tick after arrival. */
+  /** Ticks of Alice's and Bob's measurements, no sooner than SWAP_ARRIVAL. Default: one tick after arrival. */
   readonly aliceTick?: number;
   readonly bobTick?: number;
   readonly trace?: boolean;
@@ -80,6 +80,12 @@ export interface SwapResult {
   readonly trace: Host['trace'];
   readonly left: number;
   readonly right: number;
+}
+
+/** Where and when a party acts. No party can measure a particle that has yet to reach it. */
+function partyAt ( who: SwapActor, tick: number, x: number ): Event {
+  if ( !( tick >= SWAP_ARRIVAL ) ) throw new RangeError ( `${who} must act at tick ${SWAP_ARRIVAL} or later, got ${tick}` );
+  return at ( tick, x );
 }
 
 function measureEnd ( host: Host, mine: number, theta: number, when: Event, who: 'Alice' | 'Bob' ): Bit {
@@ -137,6 +143,11 @@ export function swapRound ( host: Host, x: Bit, y: Bit, options: SwapOptions = {
   const s = SINGLET_STRATEGY;
   const alpha = s.alice[x];
   const delta = s.bob[y];
+  const jobs: Array<[Event, SwapActor]> = [
+    [partyAt ( 'Alice', options.aliceTick ?? SWAP_ARRIVAL + 1, -D ), 'Alice'],
+    [partyAt ( 'Bob', options.bobTick ?? SWAP_ARRIVAL + 1, D ), 'Bob'],
+    [partyAt ( 'Station', options.stationTick ?? SWAP_ARRIVAL, 0 ), 'Station'],
+  ];
   const foldBefore = host.foldBits;
   host.trace = options.trace ? [] : null;
   let left: number | undefined;
@@ -147,11 +158,6 @@ export function swapRound ( host: Host, x: Bit, y: Bit, options: SwapOptions = {
     host.write ( left, 'state', 'singlet', 1, SWAP_SOURCE_LEFT, 'Source' );
     host.write ( right, 'state', 'singlet', 1, SWAP_SOURCE_RIGHT, 'Source' );
 
-    const jobs: Array<[Event, SwapActor]> = [
-      [at ( options.aliceTick ?? SWAP_ARRIVAL + 1, -D ), 'Alice'],
-      [at ( options.bobTick ?? SWAP_ARRIVAL + 1, D ), 'Bob'],
-      [at ( options.stationTick ?? SWAP_ARRIVAL, 0 ), 'Station'],
-    ];
     for ( let i = jobs.length - 1; i > 0; i-- ) {
       const j = Math.floor ( host.rng () * ( i + 1 ) );
       [jobs[i], jobs[j]] = [jobs[j], jobs[i]];

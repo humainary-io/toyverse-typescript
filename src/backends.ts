@@ -91,6 +91,12 @@ export function freePair ( host: Host, pair: Pair ): void {
   if ( pb.addr !== undefined && pb.addr !== pa.addr ) host.free ( pb.addr );
 }
 
+/** A factory's argument brought into its range. NaN lies in none, and would pass every later comparison as false. */
+function clamp ( name: string, value: number, min: number, max: number ): number {
+  if ( Number.isNaN ( value ) ) throw new RangeError ( `${name} must be a number, got NaN` );
+  return Math.min ( max, Math.max ( min, value ) );
+}
+
 /** Pass-by-value: the source copies a hidden angle into each particle. */
 export function copy (): Backend {
   return {
@@ -203,7 +209,7 @@ export function oneBit (): Backend {
 
 /** A Popescu-Rohrlich box satisfying the CHSH rule with probability (1 + bias) / 2, for a bias from -1 to 1. */
 export function prBox ( bias = 1 ): Backend {
-  const e = Math.min ( 1, Math.max ( -1, bias ) );
+  const e = clamp ( 'bias', bias, -1, 1 );
   const perfect = e >= 1;
   return {
     id: perfect ? 'pr' : `pr${Math.round ( e * 100 )}`,
@@ -239,7 +245,7 @@ export function prBox ( bias = 1 ): Backend {
  * Below the quantum ceiling, yet no quantum state gives it: perfect agreement on three pairs forces the fourth.
  */
 export function lopsided ( agreement = 0.75 ): Backend {
-  const p = Math.min ( 1, Math.max ( 0, agreement ) );
+  const p = clamp ( 'agreement', agreement, 0, 1 );
   const percent = Math.round ( p * 100 );
   return {
     id: 'lopsided',
@@ -305,7 +311,7 @@ export const environmentShare = ( coupling: number ): number => 1 - ( 1 - coupli
  * along the pointer basis by a third party holding its own pointer to the shared object.
  */
 export function decohering ( coupling: number ): Backend {
-  const p = Math.min ( 1, Math.max ( 0, coupling ) );
+  const p = clamp ( 'coupling', coupling, 0, 1 );
   const q = environmentShare ( p );
   return {
     id: `env${Math.round ( p * 100 )}`,

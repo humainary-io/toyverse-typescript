@@ -15,13 +15,13 @@ import { ALICE, SOURCE, type Side, bobAt, playRound } from './world.js';
 export interface PlayOptions extends HostOptions {
   /** Pairs to run. Default 10,000. */
   readonly pairs?: number;
-  /** Ticks between Alice's measurement and Bob's. */
+  /** Ticks between Alice's measurement and Bob's; negative when Bob measures first. */
   readonly delay?: number;
   /** Rotate both settings by one random angle per pair. */
   readonly rotate?: boolean;
   /** Run on this host in place of a fresh one. The host options are then ignored. */
   readonly host?: Host;
-  /** Probability that each particle reaches its detector and clicks. Default 1. */
+  /** Probability, from 0 to 1, that each particle reaches its detector and clicks. Default 1. */
   readonly efficiency?: number;
 }
 

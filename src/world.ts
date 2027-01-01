@@ -2,7 +2,7 @@
  * The world: the source, two detectors, and the scheduler that runs one pair.
  *
  * The source sits at x = 0 and emits a pair at tick 0. The particles fly apart at light
- * speed and reach Alice at x = -D and Bob at x = +D at tick D. Bob may measure later.
+ * speed and reach Alice at x = -D and Bob at x = +D at tick D. Either may measure later.
  * The scheduler runs measurements in tick order and breaks ties at random, so the
  * order of simultaneous events stays private to the host.
  */
@@ -10,29 +10,35 @@
 import { type Backend, type BackendId, type Particle, backend, freePair } from './backends.js';
 import type { Host, TraceEntry } from './host.js';
 import { type Bit, coin, xor } from './rng.js';
-import { type Event, D, TAU, at } from './spacetime.js';
+import { type Event, C, D, TAU, at } from './spacetime.js';
 
 export { D };
 
 export const SOURCE: Event = at ( 0, 0 );
 export const ALICE: Event = at ( D, -D );
 
-/** Bob's measurement event, `delay` ticks after Alice's. */
-export const bobAt = ( delay = 0 ): Event => at ( D + delay, D );
+/**
+ * Alice's measurement event when Bob's comes `delay` ticks after hers. A negative delay moves hers later:
+ * whoever measures first does so as the particle arrives, since no one can measure it sooner.
+ */
+export const aliceAt = ( delay = 0 ): Event => at ( D + Math.max ( 0, -delay ), -D );
 
-/** Ticks a fold of the given speed needs to carry a write from Alice to Bob. */
-export const foldArrival = ( foldSpeed: number ): number => ( foldSpeed === Infinity ? 0 : ( 2 * D ) / foldSpeed );
+/** Bob's measurement event when it comes `delay` ticks after Alice's. He measures on arrival when it is negative. */
+export const bobAt = ( delay = 0 ): Event => at ( D + Math.max ( 0, delay ), D );
+
+/** Ticks a write needs to reach Bob from Alice: at the fold's speed, or at light speed when the fold is slower. */
+export const foldArrival = ( foldSpeed: number ): number => ( 2 * D ) / Math.max ( foldSpeed, C );
 
 export type Side = 'Alice' | 'Bob';
 
 export interface PairOptions {
-  /** Ticks between Alice's measurement and Bob's. */
+  /** Ticks between Alice's measurement and Bob's; negative when Bob measures first. */
   readonly delay?: number;
   /** Rotate both measurement angles by one random angle (singlet backends only). */
   readonly rotate?: boolean;
   /** Record the pair's history. */
   readonly trace?: boolean;
-  /** Probability that each particle reaches its detector and clicks, independent of the settings. Default 1. */
+  /** Probability, from 0 to 1, that each particle reaches its detector and clicks, independent of the settings. Default 1. */
   readonly efficiency?: number;
 }
 
@@ -82,6 +88,8 @@ export function runPair ( host: Host, b: Backend | BackendId, x: Bit, y: Bit, op
   const be = backend ( b );
   const s = be.strategy;
   const delay = options.delay ?? 0;
+  const efficiency = options.efficiency ?? 1;
+  if ( !( efficiency >= 0 && efficiency <= 1 ) ) throw new RangeError ( `efficiency must be 0 to 1, got ${efficiency}` );
   const phi = options.rotate && s.angles ? host.rng () * TAU : 0;
   const knobA = s.alice[x] + phi;
   const knobB = s.bob[y] + phi;
@@ -90,12 +98,12 @@ export function runPair ( host: Host, b: Backend | BackendId, x: Bit, y: Bit, op
   try {
     const pair = be.createPair ( host, SOURCE );
     const [pa, pb] = pair;
+    const alice = aliceAt ( delay );
     const bob = bobAt ( delay );
     // Drawn for every pair, tied or not, so the draws that follow do not depend on the delay.
     const tieBreak: Side = host.rng () < 0.5 ? 'Bob' : 'Alice';
-    const first: Side = bob.t === ALICE.t ? tieBreak : bob.t > ALICE.t ? 'Alice' : 'Bob';
+    const first: Side = bob.t === alice.t ? tieBreak : bob.t > alice.t ? 'Alice' : 'Bob';
 
-    const efficiency = options.efficiency ?? 1;
     let arrivesA = true;
     let arrivesB = true;
     if ( efficiency < 1 ) {
@@ -106,11 +114,11 @@ export function runPair ( host: Host, b: Backend | BackendId, x: Bit, y: Bit, op
     let outB: Bit | null;
     try {
       if ( first === 'Alice' ) {
-        outA = turn ( host, be, pa, knobA, ALICE, 'Alice', arrivesA );
+        outA = turn ( host, be, pa, knobA, alice, 'Alice', arrivesA );
         outB = turn ( host, be, pb, knobB, bob, 'Bob', arrivesB );
       } else {
         outB = turn ( host, be, pb, knobB, bob, 'Bob', arrivesB );
-        outA = turn ( host, be, pa, knobA, ALICE, 'Alice', arrivesA );
+        outA = turn ( host, be, pa, knobA, alice, 'Alice', arrivesA );
       }
     } finally {
       freePair ( host, pair );
@@ -166,7 +174,7 @@ export interface Timeline {
  * host's order, so a viewer can follow which side ran first.
  */
 export function timeline ( r: PairResult, stagger = 1.6, tail = 5 ): Timeline {
-  const tick: Record<Side, number> = { Alice: D, Bob: D + r.delay };
+  const tick: Record<Side, number> = { Alice: aliceAt ( r.delay ).t, Bob: bobAt ( r.delay ).t };
   const second: Side = r.first === 'Alice' ? 'Bob' : 'Alice';
   const shown: Record<Side, number> = { Alice: 0, Bob: 0 };
   shown[r.first] = tick[r.first];
