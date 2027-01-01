@@ -32,7 +32,7 @@ npm test                                 # the test suite, a second or two
 Install it from GitHub. npm builds it during the install:
 
 ```sh
-npm install github:humainary-io/toyverse
+npm install github:humainary-io/toyverse-typescript
 ```
 
 npm 12 refuses git dependencies unless the project opts in, and the install fails with `EALLOWGIT`. Add this line to the project's `.npmrc` first, so that this install and later ones such as `npm ci` can fetch the package:
